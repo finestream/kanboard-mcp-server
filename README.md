@@ -134,6 +134,18 @@ node test/instance.ts down                            # removes the instance (do
 
 Details: [test/README.md](test/README.md).
 
+## Development
+
+The `test` check runs these commands (Node.js 24; the integration tests need Docker):
+
+```sh
+npm ci
+npm run lint
+npm run test:unit
+npm run test:integration
+node test/instance.ts down   # stops the test instance
+```
+
 ## Licence
 
 [MIT](LICENSE).
