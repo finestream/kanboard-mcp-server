@@ -5,7 +5,7 @@ name: Pipeline
 # head commit of an open pull request:
 #
 # - both passed: squash-merge, then set every issue the description refers to
-#   with `Refs #n` to the status Hand-over;
+#   with `Refs #n` to the status In review;
 # - one failed on a claude/ branch: Claude fixes it on that branch (a round),
 #   which runs both checks again; at most 3 rounds;
 # - otherwise (round 3 failed, Claude changed nothing, not a claude/ branch, the
@@ -230,7 +230,7 @@ jobs:
           json=$(gh pr view "$PR" --json title,body,headRefOid --jq '.body //= ""')
           [ "$(jq -r .headRefOid <<<"$json")" = "$SHA" ] || { echo "The head moved; not merging."; exit 0; }
           title=$(jq -r .title <<<"$json")
-          # Refer to issues without closing them: the issue goes to Hand-over instead.
+          # Refer to issues without closing them: the issue goes to In review instead.
           body=$(jq -r .body <<<"$json" | perl -pe 's/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b\s*:?\s*(#\d+)/Refs $1/gi')
           if [ "$body" != "$(jq -r .body <<<"$json")" ]; then gh pr edit "$PR" --body "$body"; fi
           printf '%s' "$body" > "$RUNNER_TEMP/body"
@@ -241,12 +241,12 @@ jobs:
             { echo "error<<EOF"; echo "$err"; echo "EOF"; } >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Hand over the issues
+      - name: Set the issues to In review
         if: steps.merge.outputs.merged == 'true'
         run: |
           for n in $(grep -oiE '^[[:space:]]*refs:? *#[0-9]+' "$RUNNER_TEMP/body" | grep -oE '[0-9]+' | sort -u); do
-            status=$(gh api -X PATCH "repos/$GH_REPO/issues/$n" -f status="Hand-over" --jq '.status.name // ""' 2>&1) || true
-            if [ "$status" = "Hand-over" ]; then echo "#$n: Hand-over"; else echo "::warning::#$n was not set to Hand-over: $status"; fi
+            status=$(gh api -X PATCH "repos/$GH_REPO/issues/$n" -f status="In review" --jq '.status.name // ""' 2>&1) || true
+            if [ "$status" = "In review" ]; then echo "#$n: In review"; else echo "::warning::#$n was not set to In review: $status"; fi
           done
 
       - name: Refused

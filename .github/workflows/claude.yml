@@ -3,7 +3,7 @@ name: Claude Code
 # Claude works on an issue or a pull request when someone with write access
 # mentions @claude. It pushes only to its own branch (claude/...), opens the
 # pull request itself and refers to the issue with `Refs #n`, so the issue stays
-# open for the hand-over; pipeline.yml merges once both checks pass.
+# open; pipeline.yml merges once both checks pass and sets it to In review.
 
 on:
   issue_comment:
