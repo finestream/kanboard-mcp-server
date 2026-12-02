@@ -27,6 +27,21 @@ jobs:
         if: always()
         run: node test/instance.ts down
 
+  test:
+    # The required check `test` (ruleset "main (agents)"): every job it needs
+    # passed. pipeline.yml reads the conclusion of this whole workflow.
+    if: always()
+    needs: [check]
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for r in $RESULTS; do [ "$r" = success ] || exit 1; done
+
   image:
     name: Build and push the image
     needs: check
