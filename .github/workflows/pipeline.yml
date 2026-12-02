@@ -5,7 +5,8 @@ name: Pipeline
 # head commit of an open pull request:
 #
 # - both passed: squash-merge, then set every issue the description refers to
-#   with `Refs #n` to the status In review;
+#   with `Refs #n` to the status In review, and move its item on the Project
+#   finestream/5 to Hand-over (with PROJECT_TOKEN, in that step only);
 # - one failed on a claude/ branch: Claude fixes it on that branch (a round),
 #   which runs both checks again; at most 3 rounds;
 # - otherwise (round 3 failed, Claude changed nothing, not a claude/ branch, the
@@ -247,6 +248,46 @@ jobs:
           for n in $(grep -oiE '^[[:space:]]*refs:? *#[0-9]+' "$RUNNER_TEMP/body" | grep -oE '[0-9]+' | sort -u); do
             status=$(gh api -X PATCH "repos/$GH_REPO/issues/$n" -f status="In review" --jq '.status.name // ""' 2>&1) || true
             if [ "$status" = "In review" ]; then echo "#$n: In review"; else echo "::warning::#$n was not set to In review: $status"; fi
+          done
+
+      # PROJECT_TOKEN (classic, project scope only) is used in this step and
+      # nowhere else; this job checks out and runs no code of the pull request.
+      # An issue not yet on the Project is added to it.
+      - name: Move the issues to Hand-over on the Project
+        if: steps.merge.outputs.merged == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          PROJECT_OWNER: finestream
+          PROJECT_NUMBER: 5
+          COLUMN: Hand-over
+        run: |
+          set -uo pipefail
+          p=$(gh api graphql -F n="$PROJECT_NUMBER" -f o="$PROJECT_OWNER" -f query='
+            query($o: String!, $n: Int!) { user(login: $o) { projectV2(number: $n) {
+              id field(name: "Status") { ... on ProjectV2SingleSelectField { id options { id name } } } } } }' 2>&1) \
+            || { echo "::warning::Project $PROJECT_OWNER/$PROJECT_NUMBER not readable: $p"; exit 0; }
+          project=$(jq -r '.data.user.projectV2.id' <<<"$p")
+          field=$(jq -r '.data.user.projectV2.field.id' <<<"$p")
+          option=$(jq -r --arg c "$COLUMN" '.data.user.projectV2.field.options[] | select(.name == $c) | .id' <<<"$p")
+          [ -n "$option" ] || { echo "::warning::The Project has no column $COLUMN."; exit 0; }
+          for n in $(grep -oiE '^[[:space:]]*refs:? *#[0-9]+' "$RUNNER_TEMP/body" | grep -oE '[0-9]+' | sort -u); do
+            i=$(gh api graphql -F n="$n" -f o="${GH_REPO%/*}" -f r="${GH_REPO#*/}" -f query='
+              query($o: String!, $r: String!, $n: Int!) { repository(owner: $o, name: $r) { issue(number: $n) {
+                id projectItems(first: 50) { nodes { id project { id } } } } } }' 2>&1) \
+              || { echo "::warning::#$n is not an issue here: $i"; continue; }
+            item=$(jq -r --arg p "$project" '.data.repository.issue.projectItems.nodes[] | select(.project.id == $p) | .id' <<<"$i")
+            if [ -z "$item" ]; then
+              item=$(gh api graphql -f p="$project" -f c="$(jq -r '.data.repository.issue.id' <<<"$i")" -f query='
+                mutation($p: ID!, $c: ID!) { addProjectV2ItemById(input: {projectId: $p, contentId: $c}) { item { id } } }' \
+                --jq '.data.addProjectV2ItemById.item.id' 2>&1) || { echo "::warning::#$n not added to the Project: $item"; continue; }
+            fi
+            if r=$(gh api graphql -f p="$project" -f i="$item" -f f="$field" -f o="$option" -f query='
+                mutation($p: ID!, $i: ID!, $f: ID!, $o: String!) { updateProjectV2ItemFieldValue(
+                  input: {projectId: $p, itemId: $i, fieldId: $f, value: {singleSelectOptionId: $o}}) { projectV2Item { id } } }' 2>&1); then
+              echo "#$n: $COLUMN"
+            else
+              echo "::warning::#$n was not moved to $COLUMN: $r"
+            fi
           done
 
       - name: Refused
