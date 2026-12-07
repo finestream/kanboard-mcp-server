@@ -1,0 +1,44 @@
+name: Promote to latest
+
+# Points the image tag `latest` at a released version and changes nothing else
+# (scripts/promote-latest.sh; the version must already be published). A release
+# moves only `<version>`, `<major>.<minor>` and `edge` (ci.yml), so `latest`
+# changes only here. One run is the whole step:
+#
+#   gh workflow run promote-latest.yml -R <owner>/<repository> -f version=1.2.3
+
+run-name: Promote ${{ inputs.version }} to latest
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Released version that latest points to, e.g. 1.2.3"
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: promote-latest
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Promote
+        env:
+          VERSION: ${{ inputs.version }}
+        run: scripts/promote-latest.sh "ghcr.io/${GITHUB_REPOSITORY}" "$VERSION"
