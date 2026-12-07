@@ -28,7 +28,7 @@ It replaces a Kanboard plugin that serves MCP from inside Kanboard with a token 
 | [`test/`](test) | A compose test instance, its bootstrap, and the integration tests ([test/README.md](test/README.md)) |
 | [`scripts/acceptance.ts`](scripts/acceptance.ts) | The acceptance test of a running server (*Acceptance test* below) |
 | [`Dockerfile`](Dockerfile), [`compose.example.yaml`](compose.example.yaml) | The image (`node:24-alpine`, non-root) and how to run it next to Kanboard |
-| [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | Lint, unit and integration tests on every pull request; the image to `ghcr.io/finestream/kanboard-mcp-server` on a version tag, as `<version>`, `<major>.<minor>` and `edge` (see *Releases and image labels*); [`promote-latest.yml`](.github/workflows/promote-latest.yml) moves `latest` |
+| [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | Lint, unit and integration tests on every pull request; the image to `ghcr.io/finestream/kanboard-mcp-server` on a version tag |
 
 ## Run
 
@@ -122,24 +122,6 @@ Kanboard keeps a task's recurrence on the task and creates the next task itself 
 A weekly task is `recurrence_status: 1, recurrence_trigger: 1, recurrence_factor: 7, recurrence_timeframe: 0, recurrence_basedate: 0` with a due date: `move_task` to the last column creates the next task in the first column, due a week later, with the same recurrence. `recurrence_status: 1` needs a due date and a `recurrence_factor` of 1 or more (given, or already on the task), and the other recurrence fields need status 1; all of these are refused otherwise. A task that already created its next task (it has a `recurrence_child`) cannot be set to status 1 again: change the recurrence on the child; if that next task was deleted, the task can be armed again. Kanboard answers 403 both for a deleted task and for one in a project the user cannot see, and a non-administrator cannot tell them apart, so a next task the user cannot read counts as deleted. `create_task` and `update_task` also refuse a trigger that cannot fire from the task's column (trigger 0 outside the first column, trigger 1 in the last), and either trigger in a project with fewer than two columns; use trigger 2 there. `update_task` and `set_task_due_date` refuse to clear the due date of a repeating task. The tools do not close a task, so trigger 2 fires when a person or an automatic action closes it.
 
 What a tool answers when Kanboard refuses, and why there is no delete: [docs/security.md](docs/security.md), sections 4 and 6.
-
-## Releases and image labels
-
-A version tag `vX.Y.Z` builds the image `ghcr.io/finestream/kanboard-mcp-server` and publishes it under:
-
-| Label | Moves |
-|---|---|
-| `X.Y.Z`, `X.Y` | with the release (`X.Y` not for a pre-release) |
-| `edge` | automatically with every release: the newest release |
-| `latest` | only by hand, with the workflow [`promote-latest.yml`](.github/workflows/promote-latest.yml) |
-
-A release never moves `latest`. To point `latest` at a released version (newer or older), run the workflow once with that version; it copies the image of that version to `latest` (same digest) and changes nothing else, and refuses a version that was never published:
-
-```sh
-gh workflow run promote-latest.yml -R finestream/kanboard-mcp-server -f version=X.Y.Z
-```
-
-Pin a version in production, or follow `latest` for releases that were promoted; `edge` is for trying a release before it is promoted. The test job `release-labels` (`test/release-labels.sh`) checks both against a local registry.
 
 ## Tests
 
